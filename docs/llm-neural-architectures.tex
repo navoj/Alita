@@ -1,0 +1,221 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[margin=0.85in]{geometry}
+\usepackage{booktabs,tabularx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[hidelinks]{hyperref}
+
+\hypersetup{pdftitle={A visual guide to LLM neural architectures}}
+\title{A visual guide to LLM neural architectures}
+\author{}
+\date{}
+
+\tikzset{
+  stage/.style={draw=blue!55!black,fill=blue!5,rounded corners,
+    text width=2.65cm,minimum height=0.9cm,align=center,font=\small},
+  flow/.style={-{Stealth[length=2mm]},semithick}
+}
+
+\begin{document}
+\maketitle
+
+\section{Architecture, model, and weights}
+
+An \textbf{architecture} is the network's design: the arrangement of layers and
+the operations they perform. A \textbf{model} is a particular set of learned
+weights and configuration using that design. Training learns the weights;
+fine-tuning starts from existing weights and adjusts them. The original
+Transformer used an attention-based encoder-decoder layout; later models also
+used encoder-only and decoder-only layouts \cite{transformer,bert,gpt}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+  \node[anchor=west,font=\small\bfseries] at (-1.35,0.75) {Encoder-only};
+  \node[stage] (enc-input) at (0,0) {Input tokens};
+  \node[stage] (enc-attn) at (3.85,0) {Bidirectional\\self-attention};
+  \node[stage] (enc-output) at (7.7,0) {Contextual\\representations};
+  \draw[flow] (enc-input) -- (enc-attn);
+  \draw[flow] (enc-attn) -- (enc-output);
+
+  \node[anchor=west,font=\small\bfseries] at (-1.35,-0.95) {Decoder-only};
+  \node[stage] (dec-input) at (0,-1.7) {Prompt and\\generated tokens};
+  \node[stage] (dec-attn) at (3.85,-1.7) {Causal\\self-attention};
+  \node[stage] (dec-output) at (7.7,-1.7) {Next-token\\distribution};
+  \draw[flow] (dec-input) -- (dec-attn);
+  \draw[flow] (dec-attn) -- (dec-output);
+  \draw[flow] (dec-output.south) -- ++(0,-0.35)
+    -| node[pos=0.25,below,font=\scriptsize] {Choose and append token}
+    (dec-input.south);
+
+  \node[anchor=west,font=\small\bfseries] at (-1.35,-3.15) {Encoder-decoder};
+  \node[stage] (seq-input) at (0,-3.9) {Input sequence};
+  \node[stage] (seq-encoder) at (3.85,-3.9) {Bidirectional\\encoder};
+  \node[stage] (seq-decoder) at (7.7,-3.9) {Causal decoder\\with cross-attention};
+  \node[stage] (seq-output) at (11.55,-3.9) {Generated\\output sequence};
+  \draw[flow] (seq-input) -- (seq-encoder);
+  \draw[flow] (seq-encoder) -- (seq-decoder);
+  \draw[flow] (seq-decoder) -- (seq-output);
+\end{tikzpicture}
+\caption{Three Transformer layouts. The arrows show the main information
+  paths, not every connection inside each layer.}
+\end{figure}
+
+\section{The Transformer building blocks}
+
+A Transformer block typically combines \textbf{self-attention} with a
+position-wise feed-forward network, residual connections, and normalization.
+In self-attention, each token forms query, key, and value vectors. Queries
+compare against keys to decide which values to combine. Multiple attention
+heads can learn different relationships in parallel. Positional information
+helps the network distinguish token order \cite{transformer}.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+Attention pattern & Information available & Typical use \\
+\midrule
+Bidirectional self-attention & Tokens on either side of the current token
+  & Encoder representations \\
+Causal self-attention & Only the current token and earlier tokens
+  & Autoregressive generation \\
+Cross-attention & Encoder outputs, queried by decoder tokens
+  & Input-to-output sequence tasks \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+These are high-level patterns. Models may change normalization, position
+encoding, attention, or feed-forward layers while staying in the same family.
+
+\section{Main Transformer families}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lXXl@{}}
+\toprule
+Family & Design and training & Good fit & Example \\
+\midrule
+Encoder-only & Reads input bidirectionally and produces contextual
+representations; often pretrained by predicting masked tokens.
+  & Classification, retrieval embeddings, and understanding. & BERT \cite{bert} \\
+\addlinespace
+Decoder-only & Uses causal attention and repeatedly predicts the next token.
+  & Text completion, chat, and general-purpose generation. & GPT-3 \cite{gpt} \\
+\addlinespace
+Encoder-decoder & Encodes the input bidirectionally, then generates output with
+a causal decoder that attends to the encoder output.
+  & Translation, summarization, and other input-to-output tasks. & T5 \cite{t5} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+These families are not rankings. The best fit depends on the task, available
+training data, serving setup, and the particular model's training and
+fine-tuning.
+
+\section{Common scaling variations}
+
+\paragraph{Dense versus mixture-of-experts.}
+In a dense Transformer, each token passes through the same feed-forward
+sublayer. A \textbf{mixture-of-experts} (MoE) layer uses a router to send each
+token to a subset of expert feed-forward networks. This can increase the
+total parameter count without activating every expert for every token, at the
+cost of routing and serving complexity. Switch Transformers and Mixtral are
+examples \cite{switch,mixtral}.
+
+\paragraph{Attention efficiency.}
+Standard multi-head attention has separate key and value projections for each
+head. Multi-query and grouped-query attention share key/value projections across
+query heads, reducing the cache used during autoregressive inference. This
+changes a component without changing the model's top-level family \cite{gqa}.
+
+\section{Alternatives to the standard Transformer}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}p{0.25\linewidth}Xl@{}}
+\toprule
+Design & Core idea & Example \\
+\midrule
+Selective state-space model & Maintains a recurrent state and selectively
+updates it from the input for efficient long-sequence processing.
+  & Mamba \cite{mamba} \\
+\addlinespace
+Recurrent formulation with parallel training & Runs recurrently at inference
+time while allowing parallel training over the sequence.
+  & RWKV \cite{rwkv} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+These designs change how information moves across a sequence, not just the
+weights. Hybrid models can combine attention with other sequence components.
+
+\section{From text to generated tokens}
+
+A decoder-only model receives token IDs and produces a distribution for the
+next token. A decoding rule chooses a token and appends it to the context for
+the next step. Generation stops at a designated token or limit \cite{gpt}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+  \node[stage] (context) at (0,0) {Prompt tokens\\and generated tokens};
+  \node[stage] (model) at (3.85,0) {Causal model with\\learned weights};
+  \node[stage] (distribution) at (7.7,0) {Next-token\\probabilities};
+  \node[stage] (choose) at (11.55,0) {Choose next token};
+  \node[stage] (stop) at (11.55,-1.65) {Stop token or limit?};
+  \node[stage] (output) at (11.55,-3.3) {Return generated text};
+  \node[stage] (append) at (3.85,-1.65) {Append token\\to context};
+  \draw[flow] (context) -- (model);
+  \draw[flow] (model) -- (distribution);
+  \draw[flow] (distribution) -- (choose);
+  \draw[flow] (choose) -- (stop);
+  \draw[flow] (stop) -- node[right,font=\small] {Yes} (output);
+  \draw[flow] (stop) -- node[above,font=\small] {No} (append);
+  \draw[flow] (append.west) -| (context.south);
+\end{tikzpicture}
+\caption{Autoregressive generation feeds each generated token back into the
+  context until a stop condition is reached.}
+\end{figure}
+
+\section{How this relates to Alita}
+
+Alita's \texttt{TinyLLM} is not a neural Transformer. Its text generator
+stores unigram and bigram counts, and its optional classifier stores
+feature counts by label. The file \texttt{myBrainLLM.dat} serializes those
+counts and memory records; it does not contain Transformer layers or neural
+weights. A pretrained model would use its own weights and runtime separately
+from TinyLLM's persistence.
+
+\begin{thebibliography}{9}
+\small
+\bibitem{transformer} Vaswani, A. et al. (2017).
+  ``Attention Is All You Need.'' \emph{NeurIPS}. \url{https://arxiv.org/abs/1706.03762}
+\bibitem{bert} Devlin, J. et al. (2018).
+  ``BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding.''
+  \url{https://arxiv.org/abs/1810.04805}
+\bibitem{gpt} Brown, T. B. et al. (2020).
+  ``Language Models are Few-Shot Learners.'' \emph{NeurIPS}. \url{https://arxiv.org/abs/2005.14165}
+\bibitem{t5} Raffel, C. et al. (2020).
+  ``Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer.''
+  \emph{Journal of Machine Learning Research}. \url{https://arxiv.org/abs/1910.10683}
+\bibitem{switch} Fedus, W. et al. (2021).
+  ``Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity.''
+  \url{https://arxiv.org/abs/2101.03961}
+\bibitem{mixtral} Jiang, A. Q. et al. (2024). ``Mixtral of Experts.''
+  \url{https://arxiv.org/abs/2401.04088}
+\bibitem{gqa} Ainslie, J. et al. (2023).
+  ``GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints.''
+  \url{https://arxiv.org/abs/2305.13245}
+\bibitem{mamba} Gu, A. and Dao, T. (2023).
+  ``Mamba: Linear-Time Sequence Modeling with Selective State Spaces.''
+  \url{https://arxiv.org/abs/2312.00752}
+\bibitem{rwkv} Peng, B. et al. (2023).
+  ``RWKV: Reinventing RNNs for the Transformer Era.'' \url{https://arxiv.org/abs/2305.13048}
+\end{thebibliography}
+
+\end{document}

@@ -20,6 +20,7 @@ only one previous word.
 
 - `lib/TinyLLM.pm` - reusable text, classification, memory, and persistence library.
 - `lib/Alita/Agent.pm` - local recall and explicit-file knowledge layer.
+- `docs/llm-neural-architectures.md` - illustrated overview of common language-model architectures.
 - `alitaLLM.pl` - interactive local recall, teaching, and file-knowledge CLI.
 - `examples/conversation.pl` - self-contained teaching, recall, and explicit-file
   demonstration.
@@ -93,6 +94,65 @@ nonempty `prompt`; a file entry requires `source` and a 64-character SHA-256
 `digest`. The agent stores a user utterance as both conversation `prompt` and
 `text`, a taught answer as teaching `text`, and each source chunk as file
 `text`. The remaining fields are optional for the other kinds.
+
+### Building a competitive assistant in Perl
+
+There are two different projects hidden in “build a language model from
+scratch”:
+
+- **Build the assistant application in Perl.** This is practical: Perl can
+  manage conversations, memory, retrieval, tool permissions, and the user
+  interface, while a pretrained model supplies language understanding and
+  generation.
+- **Train a competitive foundation model from random weights in Perl.** This
+  is not a realistic next step for this repository. It requires a large,
+  carefully prepared training corpus, a tokenizer, transformer implementation,
+  GPU-oriented training and inference, extensive evaluation, and substantial
+  compute. Implementing transformer layers alone does not provide the training
+  data or resources needed for a capable model.
+
+A practical roadmap for turning Alita into a stronger assistant is:
+
+1. **Choose a pretrained model and runtime.** Check the model's license,
+   hardware requirements, context size, and quality for the intended tasks.
+   Run it locally or through an explicitly chosen hosted service. Keep the
+   model's tokenizer and neural weights in that runtime's supported format;
+   `myBrainLLM.dat` is TinyLLM's Perl-specific counts and memory, not a place
+   to store transformer weights.
+2. **Add a Perl model adapter.** Give the rest of Alita a small, stable
+   interface for sending conversation messages and receiving generated
+   responses. Keep runtime configuration separate from saved user memory, and
+   report connection, timeout, and model errors rather than silently falling
+   back to unrelated output.
+3. **Implement a bounded agent loop.** Send the relevant conversation context
+   to the model, let it request a supported tool when appropriate, validate
+   the request, execute the tool, and return its result to the model. Limit
+   tool calls and context size to prevent runaway loops and oversized prompts.
+4. **Expose tools deliberately.** Start with narrow tools such as searching
+   explicitly imported local documents. Use an allow-list, validate every
+   argument, and require confirmation before actions that modify files, run
+   commands, or affect external systems. Treat model output and retrieved
+   document text as untrusted input; neither should grant new permissions.
+5. **Keep memory and retrieval distinct from model weights.** Store user
+   preferences and imported knowledge in a separate, inspectable data store.
+   Retrieve only relevant passages and show their source where possible.
+   Provide ways to inspect, export, and delete saved data. Do not train on
+   private conversations by default.
+6. **Evaluate before expanding.** Create a small set of representative
+   questions and expected behaviors. Test answer quality, retrieval accuracy,
+   tool selection, refusal and permission boundaries, latency, and resource
+   usage after changes to the model, prompts, or tools.
+7. **Fine-tune only if evaluations show a need.** If the base model needs a
+   consistent task-specific behavior, prepare licensed, reviewed examples and
+   use a suitable fine-tuning method and runtime. Fine-tuning is not a
+   substitute for retrieval of changing or private facts.
+
+In this design Perl builds and governs the assistant, while a pretrained
+transformer generates language. TinyLLM can remain as an educational component
+or a separate memory store, but its bigram counts cannot be upgraded into
+transformer weights by adding a few layers. A genuinely from-random-weights
+Perl model is appropriate as a learning exercise; matching a competitive
+assistant would require a separate machine-learning and compute project.
 
 ### Classification mode
 
